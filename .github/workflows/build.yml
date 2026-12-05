@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       node_version:
-        description: 'Node 版本: lts(最新LTS) / 主版本(如 24) / 完整版本(如 24.19.0)'
-        default: lts
+        description: 'Node 版本: 默认钉死 24.12.0(实测通过); 也可填 24 / 完整版本。lts=最新 LTS 现为 26.x, 其在 Android 交叉编译会挂, 勿用'
+        default: '24.12.0'
         required: false
       target_arch:
         description: '目标架构 (all=全部 4 架构)'
@@ -16,10 +16,12 @@ on:
         description: 'NDK 版本: recommended(默认, 查仓库 ndk-recommended.json) / latest(最新稳定) / 具体版本如 r29 / 留空用 runner 默认'
         default: recommended
         required: false
-  schedule:
-    # 每月 5 日 02:20 UTC 检查并构建最新 LTS (全部架构)
-    # node LTS 补丁版约每月发布一次 (多为周二); 偶数大版本 10 月转 LTS
-    - cron: '20 2 5 * *'
+  # 定时触发已关闭（原 cron: '20 2 5 * *'，每月 5 日 02:20 UTC 自动追最新 LTS）。
+  # 关闭原因（2026-12-05 实锤）：定时任务走默认 lts 参数，自动解析到 node 26.14.0，
+  # v8.gyp 在 Android 交叉编译下 ninja 报
+  # "gen/inspector-generated-output-root/src/inspector/protocol/Protocol.cpp
+  #  missing and no known rule to make it"，4 架构全红。
+  # 现策略：node 版本手动钉死，需要新版本时手动 workflow_dispatch 指定。
 
 permissions:
   contents: write
@@ -38,10 +40,12 @@ jobs:
       # 提前解析版本 (cache key 需要), 与 build.sh 的 resolve_version 逻辑一致
       - name: Resolve node version
         run: |
-          V="${{ inputs.node_version || 'lts' }}"
+          # 钉死 24.12.0: 该版本 + runner 默认 NDK (27.3.13750724) 实测构建通过 (2026-11-20)
+          V="${{ inputs.node_version || '24.12.0' }}"
           case "$V" in
             ""|lts|latest)
-              VER=$(curl -fsSL --max-time 30 "https://nodejs.org/dist/index.json" | python3 -c 'import json,sys;d=json.load(sys.stdin);l=[x for x in d if x.get("lts")];print(l[0]["version"].lstrip("v") if l else d[0]["version"].lstrip("v"))') ;;
+              # lts 不再追最新 LTS (现为 26.x, Android 交叉编译失败): 取 24.x 线最新补丁版
+              VER=$(curl -fsSL --max-time 30 "https://nodejs.org/dist/index.json" | python3 -c "import json,sys;d=json.load(sys.stdin);m=[x['version'] for x in d if x['version'].startswith('v24.')];print(m[0].lstrip('v') if m else '')") ;;
             *.*)
               VER="${V#v}" ;;
             *)

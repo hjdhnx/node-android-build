@@ -1,7 +1,5 @@
 {
   "source": "https://dl.google.com/android/repository/repository2-3.xml",
-  "note": "手动维护的 NDK 推荐版本列表。未登记的 node 大版本使用 GitHub runner 默认 NDK。更新流程见 README「维护指南」。",
-  "recommended": {
-    "26": "r29"
-  }
+  "note": "手动维护的 NDK 推荐版本列表。未登记的 node 大版本使用 GitHub runner 默认 NDK（如 node 24 用默认 27.3.13750724，实测可构建）。更新流程见 README「维护指南」。",
+  "recommended": {}
 }

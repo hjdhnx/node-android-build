@@ -8,13 +8,13 @@
 # 产出可在普通 Android (无需 termux) 上直接运行的 node
 #
 # 用法:
-#   ./build.sh                        # 最新 LTS, arm64
+#   ./build.sh                        # 钉死的 24.12.0, arm64
 #   NODE_VERSION=24 ./build.sh        # 指定主版本线的最新版
 #   NODE_VERSION=24.19.0 ./build.sh   # 指定完整版本
 #   TARGET_ARCH=arm ./build.sh        # 指定架构 (arm64|arm|x64|ia32)
 #
 # 环境变量:
-#   NODE_VERSION          lts(默认, 自动检测最新 LTS) / 主版本(如 24) / 完整版本(如 24.19.0)
+#   NODE_VERSION          24.12.0(默认, 实测通过) / 主版本(如 24) / 完整版本; lts 取 24.x 线最新
 #   TARGET_ARCH           目标架构: arm64|arm|x64|ia32 (默认 arm64)
 #   ANDROID_SDK_VERSION   Android API 级别 (默认 24)
 #   ANDROID_NDK_HOME      NDK 路径 (未设置时自动查找 Actions 预装 / 常见路径)
@@ -37,15 +37,18 @@ warn() { echo "[!] $1"; }
 die()  { echo "[Error] $1"; exit 1; }
 
 # ---------- 解析版本 ----------
+# 默认钉死 24.12.0 (该版本 + runner 默认 NDK 实测构建通过); lts 不再追最新 LTS,
+# 因为 node 26.x 的 v8.gyp 在 Android 交叉编译下 ninja 报 inspector Protocol.cpp 缺规则
+DEFAULT_NODE_VERSION="24.12.0"
 resolve_version() {
-  local v="${NODE_VERSION:-lts}"
+  local v="${NODE_VERSION:-$DEFAULT_NODE_VERSION}"
   case "$v" in
     ""|lts|latest)
       curl -fsSL --max-time 30 "https://nodejs.org/dist/index.json" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
-lts = [x for x in d if x.get("lts")]
-print(lts[0]["version"].lstrip("v") if lts else d[0]["version"].lstrip("v"))'
+m = [x for x in d if x["version"].startswith("v24.")]
+print(m[0]["version"].lstrip("v") if m else "")'
       ;;
     *.*)
       echo "$v" | sed 's/^v//'

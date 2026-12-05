@@ -1,6 +1,6 @@
 # node-android-build
 
-用 GitHub Actions 编译**最新 LTS** 的 Node.js for Android，产出自包含二进制
+用 GitHub Actions 编译**钉死版本（默认 24.12.0）** 的 Node.js for Android，产出自包含二进制
 （`--partly-static`，不依赖 termux 环境，可在普通 Android 上直接运行）。
 
 方法参考 **termux-packages 的 [`nodejs-lts` 包](https://github.com/termux/termux-packages/tree/master/packages/nodejs-lts)**
@@ -31,14 +31,16 @@ nodejs-v24.19.0-android-arm64/
 ### GitHub Actions（推荐）
 
 - 手动触发：Actions → Build Node.js for Android → Run workflow，可选
-  - `node_version`：`lts`（默认，最新 LTS）/ 主版本如 `24` / 完整版本如 `24.19.0`
+  - `node_version`：`24.12.0`（**默认，钉死，实测通过**）/ 主版本如 `24` / 完整版本如 `24.19.0`
   - `target_arch`：`all`（默认，**全部 4 架构**）/ `arm64` / `arm` / `x64` / `ia32`
   - `ndk_version`：`recommended`（默认，查仓库 [ndk-recommended.json](ndk-recommended.json)
-    按 node 大版本取推荐 NDK）/ `latest`（运行 [scripts/ndk.py](scripts/ndk.py)
+    按 node 大版本取推荐 NDK，未登记则用 runner 默认）/ `latest`（运行 [scripts/ndk.py](scripts/ndk.py)
     从 Google 官方清单解析**最新稳定版**）/ 具体版本如 `r29` / 留空 = 用 runner 默认 NDK
     （推荐版本下载失败会自动回退 runner 默认）
-- 定时：每月 5 日自动检查并构建最新 LTS（全部架构）
-  （node LTS 补丁版约每月发布一次，多为周二；偶数大版本 10 月转 LTS，schedule 会自动跟进）
+- **定时触发已关闭**（原为每月 5 日自动追最新 LTS）。原因：定时任务自动解析到
+  node 26.14.0，v8.gyp 在 Android 交叉编译下 ninja 报
+  `gen/inspector-generated-output-root/src/inspector/protocol/Protocol.cpp: missing and no known rule to make it`，
+  4 架构全红。现策略：**版本手动钉死，需要升级时手动触发并指定版本**。
 - 已发布过的版本自动跳过（不重复构建）
 - **历史版本全部保留**：release 按大版本归档（`node-android-<arch>-<major>`），
   每个小版本一个 asset，同名跳过、新版本追加
@@ -46,11 +48,9 @@ nodejs-v24.19.0-android-arm64/
 ### 本地构建
 
 ```sh
-# 需要: NDK (r28+, 推荐 r29)、curl、tar、xz、python3、ninja
-# 注意: node 26 的 v8 用到 std::atomic_ref, 需要 libc++ >= LLVM 19 (NDK r28+);
-#       NDK r27 (LLVM 18) 的 libc++ 没有 atomic_ref 会编译失败
-export ANDROID_NDK_HOME=/path/to/android-ndk-r29
-./build.sh                          # 最新 LTS + arm64
+# 需要: NDK、curl、tar、xz、python3、ninja
+export ANDROID_NDK_HOME=/path/to/android-ndk
+./build.sh                          # 默认 24.12.0 + arm64
 NODE_VERSION=24 TARGET_ARCH=arm ./build.sh
 ```
 
@@ -58,7 +58,7 @@ NODE_VERSION=24 TARGET_ARCH=arm ./build.sh
 
 | 变量 | 说明 | 默认 |
 | --- | --- | --- |
-| `NODE_VERSION` | `lts` / 主版本 / 完整版本 | `lts` |
+| `NODE_VERSION` | 完整版本（默认 `24.12.0`）/ 主版本 / `lts`(=24.x 线最新) | `24.12.0` |
 | `TARGET_ARCH` | `arm64` / `arm` / `x64` / `ia32` | `arm64` |
 | `ANDROID_SDK_VERSION` | Android API 级别 | `24` |
 | `ANDROID_NDK_HOME` | NDK 路径（未设置时自动找 Actions 预装） | - |
@@ -141,12 +141,13 @@ node 24 用 r27 即可。推荐列表登记了才下载安装，未登记的大�
 
 ## 维护指南
 
-这个仓库是「构建脚本 + 补丁集」的轻量仓库，日常基本无人值守：
+这个仓库是「构建脚本 + 补丁集」的轻量仓库，**定时触发已关闭**，构建全部手动触发：
 
-- **每月例行**：不用管。`schedule` 会在每月 5 日自动构建最新 LTS（4 架构），
-  新版本自动追加到对应大版本的 release asset，旧版本自动跳过。偶尔看一眼 Actions 是否全绿即可。
-  （LTS 补丁版约每月一发，多为周二；偶尔有 1-2 周内的快速补丁，如不急可等下一个周期）
-- **主动构建**：Actions → Run workflow，选版本（`lts` / 主版本 / 完整版本）和架构（`all` 或单个）。
+- **日常无例行任务**：没有 schedule，不会自动构建。需要新版本时手动触发。
+- **主动构建**：Actions → Run workflow，选版本（默认 `24.12.0` / 主版本 / 完整版本）和架构（`all` 或单个）。
+  已发布过的版本会自动跳过，只补缺失的。
+- **想升级 node 小版本**（如 24.12.0 → 24.23.0）：手动触发时填具体版本号，
+  先选单架构 `arm64` 验证，绿了再跑 `all`。补丁集按大版本复用，小版本一般直接可用。
 - **Node 出新 LTS 大版本时**（如 27 转 LTS / 新大版本）：这是唯一需要动手的时候。
   1. 手动触发一次构建（先选单架构如 `arm64`，省时间）
   2. 看构建日志里的 `[!]` 警告——通常会有几个 termux 补丁失效
@@ -156,9 +157,10 @@ node 24 用 r27 即可。推荐列表登记了才下载安装，未登记的大�
      `patches/<新大版本>/stubs/` 保持同步即可（内容一般不变）；
      构建系统级的版本差异（如新大版本的 configure 参数）写进
      `patches/<新大版本>/custom/configure-args`，不用改 build.sh
-  4. 确认 4 架构都绿后打 commit（可顺带在 README 更新验证过的版本号）
-- **更新流程**：提交推到 main 后无需手动触发，下周的 schedule 会自动构建最新 LTS；
-  想立即验证就手动触发一次。
+  4. 确认 4 架构都绿后再把 `build.yml` / `build.sh` 的默认版本改到新版本并打 commit
+- **已确认可用的组合（勿随意更换）**：node **24.12.0** + runner 默认 NDK **27.3.13750724**，
+  2026-11-20 实测通过。node 26.x 的 v8.gyp 在 Android 交叉编译下会挂
+  （ninja 报 `gen/inspector-generated-output-root/src/inspector/protocol/Protocol.cpp: missing and no known rule`）。
 - **产物安全**：二进制全在 GitHub Releases，历史版本不删；仓库本身只存脚本和补丁，很轻。
 
 ## 许可
