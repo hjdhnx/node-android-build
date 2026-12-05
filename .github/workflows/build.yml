@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 手动选择具体架构时只构建该架构; 默认/schedule 构建全部 4 架构
+        # 手动选择具体架构时只构建该架构; 默认(不填)构建全部 4 架构
         arch: ${{ (inputs.target_arch || 'all') == 'all' && fromJSON('["arm64","arm","x64","ia32"]') || fromJSON(format('["{0}"]', inputs.target_arch || 'all')) }}
     steps:
       - uses: actions/checkout@v7
